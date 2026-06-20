@@ -31,7 +31,12 @@ from mealie.schema.recipe.request_helpers import RecipeDuplicate
 from mealie.schema.user.user import PrivateUser, UserRatingCreate
 from mealie.services._base_service import BaseService
 from mealie.services.household_services.household_service import HouseholdService
-from mealie.services.openai import OpenAILocalImage, OpenAIService
+from mealie.services.openai import (
+    OpenAIDataInjection,
+    OpenAILocalImage,
+    OpenAINotEnabledException,
+    OpenAIService,
+)
 from mealie.services.recipe.recipe_data_service import RecipeDataService
 from mealie.services.scraper import cleaner
 
@@ -536,6 +541,59 @@ class RecipeService(RecipeServiceBase):
         data_service.write_image(image, extension)
 
         return self.group_recipes.update_image(slug, extension)
+
+    def _get_recipe_image_prompt_data(self, recipe: Recipe) -> str:
+        ingredients = []
+        for ingredient in recipe.recipe_ingredient[:50]:
+            if ingredient.title:
+                ingredients.append(ingredient.title)
+            elif ingredient.display:
+                ingredients.append(ingredient.display)
+            elif ingredient.note:
+                ingredients.append(ingredient.note)
+
+        instructions = [step.text for step in (recipe.recipe_instructions or [])[:20] if step.text]
+
+        data = {
+            "name": recipe.name,
+            "description": recipe.description,
+            "yield": recipe.recipe_yield_display,
+            "categories": [category.name for category in recipe.recipe_category or []],
+            "tags": [tag.name for tag in recipe.tags or []],
+            "ingredients": ingredients,
+            "instructions": instructions,
+        }
+
+        return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+    async def generate_recipe_image(self, slug: str, recipe_data: Recipe):
+        recipe = self.get_one(slug)
+        if not self.can_update([recipe.slug]):
+            raise exceptions.PermissionDenied("You do not have permission to edit this recipe.")
+
+        openai_service = OpenAIService(self.repos)
+        if not (
+            openai_service.provider_settings and openai_service.provider_settings.image_generation_provider_enabled
+        ):
+            raise exceptions.OpenAIServiceError("OpenAI image generation services are not available")
+
+        prompt = openai_service.get_prompt(
+            "recipes.generate-recipe-image",
+            data_injections=[
+                OpenAIDataInjection(description="Recipe JSON", value=self._get_recipe_image_prompt_data(recipe_data))
+            ],
+        )
+
+        try:
+            image, extension = await openai_service.generate_image(prompt)
+        except OpenAINotEnabledException as e:
+            raise exceptions.OpenAIServiceError(str(e)) from e
+        except exceptions.RateLimitError:
+            raise
+        except Exception as e:
+            raise exceptions.OpenAIServiceError(f"Failed to generate recipe image: {e}") from e
+
+        return self.update_recipe_image(slug, image, extension)
 
     def delete_recipe_image(self, slug: str) -> None:
         recipe = self.get_one(slug)

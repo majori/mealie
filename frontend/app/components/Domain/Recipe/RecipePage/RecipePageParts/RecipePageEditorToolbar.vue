@@ -7,6 +7,18 @@
       @refresh="imageKey++"
       @delete="deleteImage"
     />
+    <v-btn
+      class="my-2 ml-1"
+      color="accent"
+      :loading="generatingImage"
+      :disabled="!recipe.slug || !group?.aiProviderSettings?.imageGenerationProviderEnabled"
+      @click="generateImage"
+    >
+      <v-icon start>
+        {{ $globals.icons.robot }}
+      </v-icon>
+      {{ $t("recipe.generate-image") }}
+    </v-btn>
     <RecipeSettingsMenu
       v-model="recipe.settings"
       class="my-2 mx-1"
@@ -46,12 +58,17 @@ import RecipeSettingsMenu from "~/components/Domain/Recipe/RecipeSettingsMenu.vu
 import { useUserStore } from "~/composables/store/use-user-store";
 import UserAvatar from "~/components/Domain/User/UserAvatar.vue";
 import { useHouseholdStore } from "~/composables/store";
+import { useGroupSelf } from "~/composables/use-groups";
+import { alert } from "~/composables/use-toast";
 
 const recipe = defineModel<NoUndefinedField<Recipe>>({ required: true });
 
 const { user } = usePageUser();
 const api = useUserApi();
+const i18n = useI18n();
 const { imageKey } = usePageState(recipe.value.slug);
+const { group } = useGroupSelf();
+const generatingImage = ref(false);
 
 const canEditOwner = computed(() => {
   return user.id === recipe.value.userId || user.admin;
@@ -84,5 +101,39 @@ async function deleteImage() {
   // The image is already deleted on the backend, just need to update the UI
   recipe.value.image = "";
   imageKey.value++;
+}
+
+async function generateImage() {
+  if (!recipe.value || !recipe.value.slug) {
+    return;
+  }
+
+  generatingImage.value = true;
+  const { data, error } = await api.recipes.generateImage(recipe.value.slug, recipe.value);
+  generatingImage.value = false;
+
+  if (data?.image) {
+    recipe.value.image = data.image;
+    imageKey.value++;
+    alert.success(i18n.t("recipe.recipe-image-updated"));
+  }
+  else {
+    alert.error(getGenerateImageError(error));
+  }
+}
+
+function getGenerateImageError(error: unknown) {
+  const fallback = i18n.t("recipe.generate-image-failed");
+  if (!error || typeof error !== "object" || !("response" in error)) {
+    return fallback;
+  }
+
+  const response = (error as { response?: { data?: { detail?: string | { message?: string } } } }).response;
+  const detail = response?.data?.detail;
+  if (typeof detail === "string") {
+    return detail;
+  }
+
+  return detail?.message || fallback;
 }
 </script>

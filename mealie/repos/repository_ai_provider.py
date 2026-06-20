@@ -54,6 +54,11 @@ class GroupRepositoryAIProvider(GroupRepositoryGeneric[AIProviderOut, AIProvider
             .where(AIProviderSettings.image_provider_id == value)
             .values(image_provider_id=None)
         )
+        self.session.execute(
+            sa.update(AIProviderSettings)
+            .where(AIProviderSettings.image_generation_provider_id == value)
+            .values(image_generation_provider_id=None)
+        )
 
         # Delete
         return super().delete(value, match_key)

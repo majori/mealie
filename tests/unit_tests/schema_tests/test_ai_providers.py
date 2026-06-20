@@ -57,6 +57,7 @@ class AIProviderSettingsOutTests:
         default_provider_id=None,
         audio_provider_id=None,
         image_provider_id=None,
+        image_generation_provider_id=None,
         providers=None,
     ) -> AIProviderSettingsOut:
         if providers is None:
@@ -65,6 +66,7 @@ class AIProviderSettingsOutTests:
             default_provider_id=default_provider_id,
             audio_provider_id=audio_provider_id,
             image_provider_id=image_provider_id,
+            image_generation_provider_id=image_generation_provider_id,
             providers=providers,
         )
 
@@ -138,6 +140,34 @@ class AIProviderSettingsOutTests:
         assert s.ai_enabled
         assert s.image_provider_enabled
 
+    # --- image_generation_provider_enabled ---
+
+    def test_image_generation_provider_disabled_when_no_default(self):
+        image_generation_id = uuid4()
+        s = self._make_settings(
+            image_generation_provider_id=image_generation_id,
+            providers=[AIProviderSummary(id=image_generation_id, name="img gen")],
+        )
+        assert not s.ai_enabled
+        assert not s.image_generation_provider_enabled
+
+    def test_image_generation_provider_disabled_when_only_default_set(self):
+        pid = uuid4()
+        s = self._make_settings(default_provider_id=pid, providers=[AIProviderSummary(id=pid, name="p")])
+        assert s.ai_enabled
+        assert not s.image_generation_provider_enabled
+
+    def test_image_generation_provider_enabled_when_both_set(self):
+        pid = uuid4()
+        image_generation_id = uuid4()
+        s = self._make_settings(
+            default_provider_id=pid,
+            image_generation_provider_id=image_generation_id,
+            providers=[AIProviderSummary(id=pid, name="p"), AIProviderSummary(id=image_generation_id, name="img gen")],
+        )
+        assert s.ai_enabled
+        assert s.image_generation_provider_enabled
+
     # --- validate_providers model validator ---
 
     def test_validate_providers_strips_unknown_default(self):
@@ -159,24 +189,35 @@ class AIProviderSettingsOutTests:
         assert s.default_provider_id == pid
         assert s.image_provider_id is None
 
+    def test_validate_providers_strips_unknown_image_generation(self):
+        pid = uuid4()
+        providers = [AIProviderSummary(id=pid, name="p")]
+        s = self._make_settings(default_provider_id=pid, image_generation_provider_id=uuid4(), providers=providers)
+        assert s.default_provider_id == pid
+        assert s.image_generation_provider_id is None
+
     def test_validate_providers_keeps_valid_ids(self):
         pid = uuid4()
         audio_id = uuid4()
         image_id = uuid4()
+        image_generation_id = uuid4()
         providers = [
             AIProviderSummary(id=pid, name="p"),
             AIProviderSummary(id=audio_id, name="audio"),
             AIProviderSummary(id=image_id, name="img"),
+            AIProviderSummary(id=image_generation_id, name="img gen"),
         ]
         s = self._make_settings(
             default_provider_id=pid,
             audio_provider_id=audio_id,
             image_provider_id=image_id,
+            image_generation_provider_id=image_generation_id,
             providers=providers,
         )
         assert s.default_provider_id == pid
         assert s.audio_provider_id == audio_id
         assert s.image_provider_id == image_id
+        assert s.image_generation_provider_id == image_generation_id
 
     def test_validate_providers_strips_all_if_empty_list(self):
         pid = uuid4()
@@ -184,11 +225,13 @@ class AIProviderSettingsOutTests:
             default_provider_id=pid,
             audio_provider_id=uuid4(),
             image_provider_id=uuid4(),
+            image_generation_provider_id=uuid4(),
             providers=[],
         )
         assert s.default_provider_id is None
         assert s.audio_provider_id is None
         assert s.image_provider_id is None
+        assert s.image_generation_provider_id is None
 
     def test_validate_providers_partial_strip(self):
         """Only the IDs pointing to missing providers are stripped."""

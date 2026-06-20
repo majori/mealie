@@ -1,0 +1,10 @@
+Create a high-quality recipe cover image for the provided recipe JSON.
+
+The image should look like realistic food photography of the finished dish. Use the recipe name, description, ingredients, instructions, cuisine cues, and serving context to infer the most appropriate visual presentation.
+
+Requirements:
+- Show only the finished food or drink as the primary subject.
+- Make it appetizing, natural, and suitable as a recipe cover image.
+- Do not include text, labels, watermarks, logos, packaging, hands, people, or UI elements.
+- Do not include impossible ingredients or decorative elements that conflict with the recipe.
+- Prefer a clean composition with natural lighting and a shallow depth of field.

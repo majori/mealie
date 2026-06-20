@@ -50,6 +50,7 @@ const routes = {
 
   recipesRecipeSlug: (recipe_slug: string) => `${prefix}/recipes/${recipe_slug}`,
   recipesRecipeSlugImage: (recipe_slug: string) => `${prefix}/recipes/${recipe_slug}/image`,
+  recipesRecipeSlugImageGenerate: (recipe_slug: string) => `${prefix}/recipes/${recipe_slug}/image/generate`,
   recipesRecipeSlugAssets: (recipe_slug: string) => `${prefix}/recipes/${recipe_slug}/assets`,
 
   recipesSlugComments: (slug: string) => `${prefix}/recipes/${slug}/comments`,
@@ -140,6 +141,10 @@ export class RecipeAPI extends BaseCRUDAPI<CreateRecipe, Recipe, Recipe> {
 
   updateImagebyURL(slug: string, url: string) {
     return this.requests.post<UpdateImageResponse>(routes.recipesRecipeSlugImage(slug), { url });
+  }
+
+  generateImage(slug: string, recipe: Recipe) {
+    return this.requests.post<UpdateImageResponse>(routes.recipesRecipeSlugImageGenerate(slug), recipe);
   }
 
   deleteImage(slug: string) {

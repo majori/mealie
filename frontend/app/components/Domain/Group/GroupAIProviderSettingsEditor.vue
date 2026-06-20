@@ -65,6 +65,22 @@
           {{ $t("group.ai-provider-settings.image-provider-description") }}
         </v-card-subtitle>
       </v-col>
+      <v-col cols="12">
+        <v-autocomplete
+          v-model="local.imageGenerationProviderId"
+          :label="$t('group.ai-provider-settings.image-generation-provider')"
+          :items="local.providers"
+          item-title="name"
+          item-value="id"
+          clearable
+          hide-details
+          density="compact"
+          variant="outlined"
+        />
+        <v-card-subtitle class="mt-1">
+          {{ $t("group.ai-provider-settings.image-generation-provider-description") }}
+        </v-card-subtitle>
+      </v-col>
     </v-row>
 
     <GroupAIProviderDialog

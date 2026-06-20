@@ -117,6 +117,18 @@ class RecipeController(BaseRecipeController):
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=ErrorResponse.respond(message="Unable to generate recipe slug"),
             )
+        elif thrownType == exceptions.OpenAIServiceError:
+            self.logger.error("OpenAI service error on recipe controller action")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=ErrorResponse.respond(message=str(ex)),
+            )
+        elif thrownType == exceptions.RateLimitError:
+            self.logger.error("OpenAI rate limit on recipe controller action")
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=ErrorResponse.respond(message=str(ex)),
+            )
         else:
             self.logger.error("Unknown Error on recipe controller action")
             self.logger.exception(ex)
@@ -631,6 +643,15 @@ class RecipeController(BaseRecipeController):
 
         recipe.image = cache.cache_key.new_key()
         self.service.update_one(recipe.slug, recipe)
+
+    @router.post("/{slug}/image/generate", response_model=UpdateImageResponse, tags=["Recipe: Images and Assets"])
+    async def generate_recipe_image(self, slug: str, recipe: Recipe):
+        try:
+            new_version = await self.service.generate_recipe_image(slug, recipe)
+            return UpdateImageResponse(image=new_version)
+        except Exception as e:
+            self.handle_exceptions(e)
+            return None
 
     @router.put("/{slug}/image", response_model=UpdateImageResponse, tags=["Recipe: Images and Assets"])
     def update_recipe_image(self, slug: str, image: bytes = File(...), extension: str = Form(...)):

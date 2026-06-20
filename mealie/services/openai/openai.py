@@ -8,6 +8,7 @@ from textwrap import dedent
 from typing import TypeVar
 
 import openai
+from httpx import AsyncClient
 from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion
 from pydantic import BaseModel, field_validator
@@ -126,6 +127,11 @@ class OpenAIService(BaseService):
         self.image_provider = (
             self.repos.group_ai_providers.get_one(self.provider_settings.image_provider_id)
             if self.provider_settings and self.provider_settings.image_provider_id
+            else None
+        )
+        self.image_generation_provider = (
+            self.repos.group_ai_providers.get_one(self.provider_settings.image_generation_provider_id)
+            if self.provider_settings and self.provider_settings.image_generation_provider_id
             else None
         )
 
@@ -344,3 +350,44 @@ class OpenAIService(BaseService):
         )
 
         return response.text if response else None
+
+    async def generate_image(self, prompt: str) -> tuple[bytes, str]:
+        if not self.image_generation_provider:
+            raise OpenAINotEnabledException("No image generation provider set")
+
+        client = self.get_client(self.image_generation_provider)
+
+        try:
+            response = await client.images.generate(
+                model=self.image_generation_provider.model,
+                prompt=prompt,
+                n=1,
+                size="1024x1024",
+            )
+        except openai.RateLimitError as e:
+            raise exceptions.RateLimitError(str(e)) from e
+        except Exception as e:
+            raise Exception(f"OpenAI Request Failed. {e.__class__.__name__}: {e}") from e
+
+        if not response.data:
+            raise ValueError("OpenAI returned no image data")
+
+        image = response.data[0]
+        if image.b64_json:
+            return base64.b64decode(image.b64_json), "png"
+
+        if image.url:
+            async with AsyncClient(timeout=self.image_generation_provider.timeout) as http_client:
+                image_response = await http_client.get(image.url)
+                image_response.raise_for_status()
+
+            content_type = image_response.headers.get("content-type", "")
+            extension = "png"
+            if "jpeg" in content_type or "jpg" in content_type:
+                extension = "jpg"
+            elif "webp" in content_type:
+                extension = "webp"
+
+            return image_response.read(), extension
+
+        raise ValueError("OpenAI returned no generated image")
